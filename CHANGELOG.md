@@ -12,6 +12,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ### Fixed
 - A download or a cut whose name was very long could fail in the installed app, where the folder path already
   takes 69 of Windows' 259 characters. Names the app writes are now shortened to fit the folder they go into.
+- Secondary text (file details, hints, the footer) was too faint to read comfortably; it now meets the WCAG AA
+  contrast ratio. The active tab and status messages are tinted as a whole instead of carrying a stripe down one side.
 
 ## [2.3.3] - 2026-11-28
 
