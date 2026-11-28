@@ -44,8 +44,10 @@
 
     --text:        #dde2e9;
     --strong:      #ffffff;
-    --dim:         #6b7482;
-    --dimmer:      #4e5661;
+    /* Secondary text, at WCAG AA (4.5:1) on the lightest surface it sits on (--panel):
+       #6b7482 and #4e5661 measured 3.3:1 and 2.1:1 there. */
+    --dim:         #858e9b;
+    --dimmer:      #808b99;
 
     --accent:      #e5893f;
     --accent-hi:   #f29b53;
@@ -150,9 +152,9 @@ body {
 }
 .tab:hover { color: var(--text); }
 .tab.active {
-    background: var(--panel);
+    /* A copper tint over the whole tab, not a stripe down its left edge. */
+    background: var(--accent-wash);
     color: var(--strong);
-    box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .tab-content { display: flex; flex-direction: column; gap: 12px; }
@@ -276,14 +278,16 @@ body {
     font-size: 12.5px;
     padding: 9px 12px;
     border-radius: var(--r-md);
-    background: var(--panel);
+    --state: var(--dim);
+    /* The state colours the whole message, border and a faint fill, not a stripe down one side. */
+    background: color-mix(in srgb, var(--state) 9%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--state) 55%, transparent);
     color: var(--text);
-    border-left: 2px solid var(--dim);
     word-break: break-word;
 }
-.status-msg.error,   .trim-status.error   { border-left-color: var(--danger); }
-.status-msg.success, .trim-status.success { border-left-color: var(--ok); }
-.status-msg.loading, .trim-status.loading { border-left-color: var(--accent); }
+.status-msg.error,   .trim-status.error   { --state: var(--danger); }
+.status-msg.success, .trim-status.success { --state: var(--ok); }
+.status-msg.loading, .trim-status.loading { --state: var(--accent); }
 
 .rail-foot {
     margin-top: auto;
