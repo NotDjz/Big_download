@@ -59,6 +59,10 @@ log = logging.getLogger("bigdl")
 
 # Configuration
 MAX_VIDEO_SIZE = 5 * 1024 * 1024 * 1024  # 5 GB
+# The largest file the Cut tab takes. Werkzeug streams it to disk, so the cost is
+# temp_uploads/ space (swept hourly), not memory. The 413 message derives from it.
+MAX_UPLOAD_SIZE = 5 * 1024 * 1024 * 1024  # 5 GB
+UPLOAD_TOO_LARGE_MSG = f"File too large ({MAX_UPLOAD_SIZE // 1024**3} GB max)"
 DOWNLOAD_TIMEOUT = 30 * 60  # 30 minutes per download
 MAX_DOWNLOADS_PER_MINUTE = 10
 # Seconds a cut may go without progress. Not a total: a fixed 10-minute clock
