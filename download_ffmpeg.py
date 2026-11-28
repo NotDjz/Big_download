@@ -17,15 +17,15 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION = "8.1.1"
+VERSION = "9.1"
 URL = (
     f"https://github.com/GyanD/codexffmpeg/releases/download/{VERSION}/"
     f"ffmpeg-{VERSION}-essentials_build.zip"
 )
-ZIP_SHA256 = "6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541"
+ZIP_SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 BINARIES = {
-    "ffmpeg.exe": "228d7a8556258de907fdb55f36850078ebc7680b84ec30d84ea02e99bec1d1eb",
-    "ffprobe.exe": "0fde260f5abd35c9cafd96f594cc76365a780c1b73a90e35b6a3409ea1db1bf0",
+    "ffmpeg.exe": "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07",
+    "ffprobe.exe": "df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08",
 }
 DEST = os.path.dirname(os.path.abspath(__file__))
 
