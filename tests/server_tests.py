@@ -1637,6 +1637,29 @@ def test_path_budget():
     )
 
 
+def test_upload_limit():
+    section("Cut: uploads up to 5 GB")
+    limit = app.app.config["MAX_CONTENT_LENGTH"]
+    check("the shipped limit is 5 GB", limit == 5 * 1024**3, limit)
+    # Over the limit (lowered here, no 5 GB file), the client must read the real figure.
+    app.app.config["MAX_CONTENT_LENGTH"] = 1000
+    try:
+        r = client.post(
+            "/upload-for-cut",
+            headers=H,
+            data={"file": (io.BytesIO(b"z" * 5000), "big.mp4")},
+            content_type="multipart/form-data",
+        )
+    finally:
+        app.app.config["MAX_CONTENT_LENGTH"] = limit
+    message = (r.get_json(silent=True) or {}).get("error", "")
+    check(
+        "over the limit is a 413 naming 5 GB",
+        r.status_code == 413 and "5 GB" in message,
+        f"{r.status_code} {message}",
+    )
+
+
 def test_download_input():
     section("Download: odd bodies and odd metadata are not 500s")
     for route in ("/start-download", "/get-info"):
@@ -2092,6 +2115,7 @@ OFFLINE = [
     test_library_rules,
     test_library_hardening,
     test_path_budget,
+    test_upload_limit,
     test_download_input,
     test_cut_progress_rule,
     test_cut_stall_timeout,
