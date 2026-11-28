@@ -18,6 +18,7 @@ from bigdl.config import (
     MAX_DOWNLOADS_PER_MINUTE,
     SSE_GRACE,
     TIMEOUT_MSG,
+    UPLOAD_TOO_LARGE_MSG,
 )
 from bigdl.jobs import TERMINAL_STATUSES
 
@@ -35,7 +36,7 @@ for _ext, _mime in (
 
 
 def request_entity_too_large(e):
-    return jsonify({"error": "File too large (2 GB max)"}), 413
+    return jsonify({"error": UPLOAD_TOO_LARGE_MSG}), 413
 
 
 def _reject_foreign_origin():

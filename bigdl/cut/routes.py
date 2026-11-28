@@ -61,7 +61,7 @@ def _sweep_temp_uploads():
     """Purge abandoned uploads.
 
     A file was only deleted along the cut path: walking away through "Change
-    file" left it on disk indefinitely, up to 2 GB each time.
+    file" left it on disk indefinitely, up to MAX_UPLOAD_SIZE each time.
     """
     _sweep_old_files(TEMP_FOLDER, 3600)
 

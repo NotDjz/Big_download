@@ -12,6 +12,7 @@ from flask import Flask, jsonify, render_template
 
 from bigdl.config import (
     BUNDLE_DIR,
+    MAX_UPLOAD_SIZE,
     PORT,
 )
 from bigdl.cut.routes import bp as cut_routes
@@ -38,7 +39,7 @@ app = Flask(
     template_folder=str(BUNDLE_DIR / "templates"),
     static_folder=str(BUNDLE_DIR / "static"),
 )
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # 2 GB
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_SIZE
 
 # The HTTP edge lives in bigdl/web.py; registered here, on the one Flask app.
 app.errorhandler(413)(request_entity_too_large)
