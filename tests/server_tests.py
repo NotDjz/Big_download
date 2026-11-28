@@ -1172,16 +1172,13 @@ def test_cut_bounds_rule():
             bounds(start, end),
         )
 
-    fit = lib_rules.fit_stem
+    room = lib_rules.name_budget(
+        20, 9, 4
+    )  # a short folder: only the 200-character stem limit binds
     long = "a" * 250
-    check("a short stem is left alone", fit("clip", 9) == "clip")
-    check(
-        "a long stem leaves room for what the server adds",
-        len(fit(long, 9)) == 200 - 9,
-        len(fit(long, 9)),
-    )
+    check("a long stem leaves room for what the server adds", room == 200 - 9, room)
     # The whole point: what the server composes must survive the sanitize every later route applies.
-    name = f"abcd1234_{fit(long, 9)}.mp4"
+    name = f"abcd1234_{long[:room]}.mp4"
     check(
         "a composed name survives sanitize_filename",
         lib_rules.sanitize_filename(name) == name,
@@ -1283,7 +1280,7 @@ def test_cut_hardening():
                 "temp_name": temp_name,
                 "start": 0,
                 "end": 5,
-                # 199 characters: + "_v2" would pass 200 without fit_stem.
+                # 199 characters: + "_v2" would pass 200 without name_budget.
                 "original_name": "c" * 199 + ".mp4",
             },
         )
@@ -1594,6 +1591,50 @@ def test_library_hardening():
             f"code={r.status_code}",
         )
     shutil.rmtree(root, ignore_errors=True)
+
+
+def test_path_budget():
+    section("Names fit Windows' 259-character path limit")
+    budget = lib_rules.name_budget
+    # The installed exe is not longPathAware, so CreateFile stops at 259 characters. Its Videos folder is 69
+    # characters long without the trailing separator: 189 are left for a name, extension included.
+    check(
+        "installed Videos folder: 185 for a stem with .mp4",
+        budget(69, 0, 4) == 185,
+        budget(69, 0, 4),
+    )
+    check("a short folder keeps the 200 cap", budget(20, 0, 4) == 200, budget(20, 0, 4))
+    check(
+        "a folder past the limit leaves at least one character",
+        budget(300, 0, 4) >= 1,
+        budget(300, 0, 4),
+    )
+
+    deep = Path("C:/") / (
+        "d" * 180
+    )  # a library under a long path: nothing on disk, names only
+    name = cut_routes._next_versioned_name(deep, "s" * 200, ".mp4")
+    check(
+        "a cut's output fits the path limit",
+        len(str(deep / name)) <= 259,
+        len(str(deep / name)),
+    )
+    check("and keeps its version suffix", name.endswith("_v2.mp4"), name[-12:])
+
+    opts = ytdlp._build_ydl_opts(
+        "youtube",
+        "https://youtu.be/x",
+        None,
+        lambda d: None,
+        {"cancelled": False, "deadline": time.time() + 60},
+        Path("C:/") / ("w" * 150),
+    )
+    trim = opts.get("trim_file_name")
+    check(
+        "yt-dlp trims its names to the folder's budget",
+        isinstance(trim, int) and 0 < trim < 200,
+        trim,
+    )
 
 
 def test_download_input():
@@ -2050,6 +2091,7 @@ OFFLINE = [
     test_cut_hardening,
     test_library_rules,
     test_library_hardening,
+    test_path_budget,
     test_download_input,
     test_cut_progress_rule,
     test_cut_stall_timeout,

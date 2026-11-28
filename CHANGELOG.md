@@ -3,6 +3,12 @@
 Each version's section is its release notes: the release workflow publishes it as-is.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A download or a cut whose name was very long could fail in the installed app, where the folder path already
+  takes 69 of Windows' 259 characters. Names the app writes are now shortened to fit the folder they go into.
+
 ## [2.3.3] - 2026-11-28
 
 ### Fixed
