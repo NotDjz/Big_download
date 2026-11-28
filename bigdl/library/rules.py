@@ -61,9 +61,23 @@ def is_inside(path, folder):
 MAX_STEM = 200
 
 
-def fit_stem(stem, reserved):
-    """Shorten a stem so that `reserved` more characters still fit within MAX_STEM."""
-    return stem[: MAX_STEM - reserved]
+# The longest path CreateFile takes without long-path support (MAX_PATH, 260,
+# minus the terminating null). The exe is not longPathAware, and even a manifest
+# would not help where LongPathsEnabled is 0, the Windows default: measured, the
+# installed Videos folder is 69 characters, which leaves 189 for a name.
+MAX_PATH = 259
+
+
+def name_budget(folder_len, suffix_len, ext_len):
+    """The longest stem a composed name may keep: stem + suffix + ext, in a folder `folder_len` characters long.
+
+    Two limits bind it: stem + suffix within MAX_STEM, or the next
+    sanitize_filename truncates the name to a file that does not exist; and the
+    whole path within MAX_PATH, or Windows refuses to create it at all.
+    """
+    return max(
+        1, min(MAX_STEM - suffix_len, MAX_PATH - folder_len - 1 - suffix_len - ext_len)
+    )
 
 
 def sanitize_filename(filename):

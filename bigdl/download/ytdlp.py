@@ -37,7 +37,10 @@ from bigdl.jobs import (
     _put_progress,
     download_progress,
 )
-from bigdl.library.rules import IMAGE_EXTS, VIDEO_EXTS
+from bigdl.library.rules import IMAGE_EXTS, VIDEO_EXTS, name_budget
+
+# Room for what yt-dlp appends to a stem while it works: ".f137.webm.part" is 15.
+YTDLP_SUFFIX_ROOM = 20
 
 
 def _get_output_folder(download_type):
@@ -112,6 +115,14 @@ def _build_ydl_opts(download_type, url, quality, progress_hook, entry, job_tmp):
         # alone: no more tracking our own .part files, and no more guessing by
         # age which ones belong to some other download.
         "paths": {"home": str(_get_output_folder(download_type)), "temp": str(job_tmp)},
+        # Titles are not ours to shorten in advance: yt-dlp trims the name (stem only)
+        # so it fits Windows' path limit in the longer of the two folders, with room
+        # for the suffixes it adds on the way (.f137.webm.part, .temp.mp4).
+        "trim_file_name": name_budget(
+            max(len(str(_get_output_folder(download_type))), len(str(job_tmp))),
+            YTDLP_SUFFIX_ROOM,
+            0,
+        ),
         "quiet": True,
         "no_warnings": True,
         "no_color": True,

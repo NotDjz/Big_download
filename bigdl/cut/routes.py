@@ -21,8 +21,8 @@ from bigdl.jobs import _sweep_old_files, cut_progress
 from bigdl.library.rules import (
     AUDIO_EXTS,
     VIDEO_EXTS,
-    fit_stem,
     is_inside,
+    name_budget,
     sanitize_filename,
 )
 from bigdl.web import _sse_response
@@ -37,13 +37,15 @@ _upload_durations = {}
 def _next_versioned_name(folder, stem, ext, claimed=()):
     """Next free name: stem_v2.ext, stem_v3.ext, and so on, skipping paths in `claimed`.
 
-    The stem is shortened so the suffix still fits: past MAX_STEM, the next
-    sanitize_filename cut the name back to a file that does not exist.
+    The stem is shortened so the whole name fits both MAX_STEM (past it, the
+    next sanitize_filename cut the name back to a file that does not exist) and
+    Windows' path limit in this folder (name_budget).
     """
     version = 2
     while True:
         suffix = f"_v{version}"
-        name = f"{fit_stem(stem, len(suffix))}{suffix}{ext}"
+        keep = name_budget(len(str(folder)), len(suffix), len(ext))
+        name = f"{stem[:keep]}{suffix}{ext}"
         if not (folder / name).exists() and folder / name not in claimed:
             return name
         version += 1
@@ -84,7 +86,8 @@ def upload_for_cut():
     safe_name = sanitize_filename(file.filename)
     temp_id = str(uuid.uuid4())[:8]
     stem, ext = os.path.splitext(safe_name)
-    temp_name = f"{temp_id}_{fit_stem(stem, len(temp_id) + 1)}{ext}"
+    keep = name_budget(len(str(TEMP_FOLDER.resolve())), len(temp_id) + 1, len(ext))
+    temp_name = f"{temp_id}_{stem[:keep]}{ext}"
     temp_path = TEMP_FOLDER / temp_name
 
     file.save(str(temp_path))
