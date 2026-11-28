@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ### Changed
 - The Cut tab takes files up to 5 GB, up from 2 GB. An uploaded file waits in temp_uploads/ until it is cut or for
   an hour, so a 5 GB file needs that much free disk space for a while.
+- FFmpeg 9.1 replaces 8.1.1, pinned and checked by SHA-256 like before.
 
 ### Fixed
 - A download or a cut whose name was very long could fail in the installed app, where the folder path already
