@@ -1773,7 +1773,7 @@ def test_upload_limit():
             check(
                 "it is on disk once, under its own name",
                 seen.get("temp") == [name],
-                seen.get("temp"),
+                ascii(seen.get("temp")),  # ascii: the CI console is cp1252
             )
             landed = temp / name
             check(
