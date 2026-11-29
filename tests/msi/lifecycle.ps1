@@ -94,6 +94,9 @@ function RebootOps($log) {
 }
 # Restart Manager shutting applications down. It must not run: under /qn it closed "all applications that held files
 # in use", and on a hosted runner that reached Runner.Listener (the runner then lost communication with GitHub).
+# The pattern is msiexec's own wording, copied from a real log: it counts 1 in the upgrade log of an installer without
+# MSIRESTARTMANAGERCONTROL (the control). Known gap: the old and new MSIs here come from the same commit, so an upgrade
+# from a released version, whose cached package still has Restart Manager on for its own uninstall, is not covered.
 function RmShutdowns($log) {
     if (-not (Test-Path "$Out\$log")) { return -1 }
     @(Select-String -Path "$Out\$log" -Encoding unicode -Pattern 'RESTART MANAGER: Will attempt to shut down' -SimpleMatch).Count
@@ -190,7 +193,7 @@ $code = Msi '/x' $New 'uninstall.log'
 Check 'uninstall while running exits 0' ($code -eq 0) $code
 Check 'uninstall leaves nothing for deletion at reboot' ((RebootOps 'uninstall.log') -eq 0) (RebootOps 'uninstall.log')
 Check 'uninstall never calls on Restart Manager' ((RmShutdowns 'uninstall.log') -eq 0) (RmShutdowns 'uninstall.log')
-# Restart Manager closes the app's window; the onefile bootloader exits after its child, so the last process can
+# CloseApplication closes the app's window; the onefile bootloader exits after its child, so the last process can
 # outlive msiexec by a moment (measured: one still there 3 s after). Waited for, timed, and named if it stays.
 $t = [Diagnostics.Stopwatch]::StartNew()
 while ((Processes).Count -gt 0 -and $t.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
