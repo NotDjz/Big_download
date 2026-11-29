@@ -3,6 +3,12 @@
 Each version's section is its release notes: the release workflow publishes it as-is.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- A video downloaded by the app could not be cut: "Unsupported format, or the file is damaged". Its embedded
+  description held characters (some emoji) that broke the duration check, which reads that metadata.
+
 ## [2.3.4] - 2026-11-29
 
 ### Changed

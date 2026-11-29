@@ -1712,6 +1712,38 @@ def test_ytdlp_cache():
     )
 
 
+def test_probe_utf8_metadata():
+    section("Cut: a file whose metadata holds UTF-8 still has a duration")
+    # yt-dlp embeds the video's description, emoji included. ffprobe's JSON was decoded with the locale codec
+    # (cp1252), "➡️" holds 0x8F, which cp1252 lacks: the duration came back 0 and the upload was refused
+    # as "Unsupported format" (measured on a real 449 MB download).
+    scratch = Path(tempfile.mkdtemp(prefix="probe-utf8-"))
+    media = scratch / "described.m4a"
+    try:
+        subprocess.run(
+            [
+                config.FFMPEG_PATH,
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=mono",
+                "-t",
+                "2",
+                "-metadata",
+                "comment=Video details ➡️ here",
+                str(media),
+            ],
+            check=True,
+            **cut_ffmpeg._SUBPROCESS_FLAGS,
+        )
+        duration = cut_ffmpeg._get_media_duration(media)
+        check("its duration is read", 1.5 < duration < 2.5, duration)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def test_upload_limit():
     section("Cut: uploads up to 5 GB")
     limit = app.app.config["MAX_CONTENT_LENGTH"]
@@ -2258,6 +2290,7 @@ OFFLINE = [
     test_library_hardening,
     test_path_budget,
     test_upload_limit,
+    test_probe_utf8_metadata,
     test_ytdlp_cache,
     test_download_input,
     test_cut_progress_rule,
