@@ -21,6 +21,11 @@
          file is replaced or removed. It targets by name, so it only runs when an installed copy exists (update,
          repair, uninstall): a first install never touches a portable BigDownloader.exe running elsewhere. -->
     <Property Id="MSIDISABLERMRESTART" Value="1" />
+    <!-- Restart Manager off entirely, not just its restarts: under /qn it shut down "all applications that held
+         files in use" before CloseApplication ran, and on GitHub's runners that reached the runner's own
+         Runner.Listener (measured: gone within 5 s of the upgrade's msiexec starting, about one run in seven; none
+         lost in 15 with this property). CloseApplication above is what closes the app. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <util:CloseApplication Id="CloseBigDownloader" Target="BigDownloader.exe" CloseMessage="yes"
                            RebootPrompt="no" TerminateProcess="1" Timeout="5"
                            Condition="Installed OR WIX_UPGRADE_DETECTED" />
