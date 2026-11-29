@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   an hour, so a 5 GB file needs that much free disk space for a while. It is now written there once, as it
   arrives: it used to go through Windows' temp folder first and then be copied, which took twice the space.
 - FFmpeg 9.1 replaces 8.1.1, pinned and checked by SHA-256 like before.
+- The installer no longer has Windows' Restart Manager close applications during an update or an uninstall: it
+  closes Big Downloader itself, by name, and nothing else. This holds from the next update on: the update to this
+  version still runs the previous version's own uninstall, which used Restart Manager.
 
 ### Fixed
 - A download or a cut whose name was very long could fail in the installed app, where the folder path already
