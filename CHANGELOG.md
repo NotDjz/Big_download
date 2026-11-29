@@ -3,7 +3,7 @@
 Each version's section is its release notes: the release workflow publishes it as-is.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.3.4] - 2026-11-29
 
 ### Changed
 - The Cut tab takes files up to 5 GB, up from 2 GB. An uploaded file waits in temp_uploads/ until it is cut or for
