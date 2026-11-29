@@ -207,8 +207,16 @@ def _get_media_duration(filepath):
             "-show_format",
             str(filepath),
         ]
+        # UTF-8, not the locale codec: like the cut's own pipe below, cp1252 choked on the embedded metadata
+        # (a description's emoji), the duration came back 0 and the upload was refused as unsupported.
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=30, **_SUBPROCESS_FLAGS
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            **_SUBPROCESS_FLAGS,
         )
         if result.returncode == 0:
             data = json.loads(result.stdout)
