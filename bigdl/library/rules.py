@@ -68,12 +68,25 @@ MAX_STEM = 200
 MAX_PATH = 259
 
 
+def wlen(s):
+    """Length as Windows counts it, in UTF-16 units: an emoji is two, so len() can say a path fits when it does not."""
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def wcut(s, units):
+    """`s` cut to at most `units` UTF-16 units, never through the middle of an emoji."""
+    return s.encode("utf-16-le", "surrogatepass")[: 2 * units].decode(
+        "utf-16-le", "ignore"
+    )
+
+
 def name_budget(folder_len, suffix_len, ext_len):
-    """The longest stem a composed name may keep: stem + suffix + ext, in a folder `folder_len` characters long.
+    """The longest stem a composed name may keep: stem + suffix + ext, in a folder `folder_len` long (wlen).
 
     Two limits bind it: stem + suffix within MAX_STEM, or the next
     sanitize_filename truncates the name to a file that does not exist; and the
-    whole path within MAX_PATH, or Windows refuses to create it at all.
+    whole path within MAX_PATH, or Windows refuses to create it at all. Cut the
+    stem with wcut: in UTF-16 units, which never exceed code points, it honours both.
     """
     return max(
         1, min(MAX_STEM - suffix_len, MAX_PATH - folder_len - 1 - suffix_len - ext_len)

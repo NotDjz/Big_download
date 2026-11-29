@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify, request
 
 from bigdl.config import (
     DOWNLOAD_TIMEOUT,
+    YTDLP_CACHE,
     log,
 )
 from bigdl.download.instagram import (
@@ -137,6 +138,7 @@ def get_video_info():
         ydl_opts = {
             "quiet": True,
             "no_warnings": True,
+            "cachedir": str(YTDLP_CACHE),
             # is_playlist_url() has already ruled that this URL names ONE
             # video, but nothing told yt-dlp: by default it sees the 'list=' and
             # unrolls the playlist. On a YouTube radio ('list=RD...'), generated

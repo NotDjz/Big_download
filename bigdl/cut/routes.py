@@ -24,6 +24,8 @@ from bigdl.library.rules import (
     is_inside,
     name_budget,
     sanitize_filename,
+    wcut,
+    wlen,
 )
 from bigdl.web import _sse_response
 
@@ -44,8 +46,8 @@ def _next_versioned_name(folder, stem, ext, claimed=()):
     version = 2
     while True:
         suffix = f"_v{version}"
-        keep = name_budget(len(str(folder)), len(suffix), len(ext))
-        name = f"{stem[:keep]}{suffix}{ext}"
+        keep = name_budget(wlen(str(folder)), len(suffix), len(ext))
+        name = f"{wcut(stem, keep)}{suffix}{ext}"
         if not (folder / name).exists() and folder / name not in claimed:
             return name
         version += 1
@@ -72,10 +74,17 @@ def _sweep_temp_uploads():
 def upload_for_cut():
     """Receive a file so it can be previewed before cutting."""
     _sweep_temp_uploads()
-    if "file" not in request.files:
+    request.spool_dir = TEMP_FOLDER  # see UploadRequest: received straight into it
+    try:
+        files = request.files
+    except (
+        OSError
+    ) as e:  # the disk filled while it arrived; UploadRequest.close removes the partial
+        return jsonify({"error": f"Could not store the file: {e.strerror or e}"}), 507
+    if "file" not in files:
         return jsonify({"error": "No file sent"}), 400
 
-    file = request.files["file"]
+    file = files["file"]
     if not file.filename:
         return jsonify({"error": "Empty filename"}), 400
 
@@ -86,11 +95,14 @@ def upload_for_cut():
     safe_name = sanitize_filename(file.filename)
     temp_id = str(uuid.uuid4())[:8]
     stem, ext = os.path.splitext(safe_name)
-    keep = name_budget(len(str(TEMP_FOLDER.resolve())), len(temp_id) + 1, len(ext))
-    temp_name = f"{temp_id}_{stem[:keep]}{ext}"
+    # The folder as written to, not resolved: MAX_PATH applies to the path handed to CreateFile.
+    keep = name_budget(wlen(str(TEMP_FOLDER)), len(temp_id) + 1, len(ext))
+    temp_name = f"{temp_id}_{wcut(stem, keep)}{ext}"
     temp_path = TEMP_FOLDER / temp_name
 
-    file.save(str(temp_path))
+    # UploadRequest already wrote it into TEMP_FOLDER: a rename, not file.save's copy of up to 5 GB.
+    file.stream.close()
+    os.replace(file.stream.name, temp_path)
 
     file_size = temp_path.stat().st_size
     duration = _get_media_duration(temp_path)

@@ -40,6 +40,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import yt_dlp  # noqa: E402
+from werkzeug.datastructures import FileStorage  # noqa: E402
+from werkzeug.test import encode_multipart  # noqa: E402
 
 import app  # noqa: E402  (the server is the subject of the test)
 from bigdl import config, jobs, web  # noqa: E402  (the kernel app.py is built on)
@@ -1621,19 +1623,92 @@ def test_path_budget():
     )
     check("and keeps its version suffix", name.endswith("_v2.mp4"), name[-12:])
 
+    # Windows counts UTF-16 units, Python code points: an emoji is two of the first and one of the second.
+    def wlen(s):
+        return len(s.encode("utf-16-le")) // 2
+
+    name = cut_routes._next_versioned_name(deep, "\U0001f525" * 200, ".mp4")
+    check(
+        "an emoji name fits the limit as Windows counts it",
+        wlen(str(deep / name)) <= 259,
+        wlen(str(deep / name)),
+    )
+    try:
+        name.encode("utf-8")  # a surrogate pair cut in half does not encode
+        whole = True
+    except UnicodeEncodeError:
+        whole = False
+    check("and is not cut through an emoji", whole and name.endswith("_v2.mp4"))
+
+    # yt-dlp names: rendered by yt-dlp itself, in a long work folder, with the longest temp suffix it writes
+    # (a DASH or HLS fragment: format, extension, .part, -Frag and its number, .part again).
+    job_tmp = Path("C:/") / ("w" * 150)
     opts = ytdlp._build_ydl_opts(
         "youtube",
         "https://youtu.be/x",
         None,
         lambda d: None,
         {"cancelled": False, "deadline": time.time() + 60},
-        Path("C:/") / ("w" * 150),
+        job_tmp,
     )
-    trim = opts.get("trim_file_name")
+    worst = ".f137.mp4.part-Frag12345.part"
+    for label, title in (
+        ("a dotted title", "Dr. " + "a" * 300),
+        ("an emoji title", "\U0001f525" * 300),
+    ):
+        with yt_dlp.YoutubeDL({**opts, "quiet": True}) as ydl:
+            rendered = ydl.prepare_filename(
+                {"title": title, "id": "x", "ext": "mp4"}, dir_type="temp"
+            )
+        longest = os.path.splitext(rendered)[0] + worst
+        check(
+            f"yt-dlp: {label} fits the limit, fragments included",
+            wlen(longest) <= 259,
+            wlen(longest),
+        )
+
+
+def test_ytdlp_cache():
+    section("yt-dlp keeps its cache beside the exe")
+    # By default yt-dlp caches YouTube's signature code and SoundCloud's client id in
+    # %USERPROFILE%\.cache\yt-dlp, while the project page says the app writes nowhere but beside itself.
+    journal = []
+
+    def extract(url, download):
+        return {
+            "title": "t",
+            "id": "x",
+            "formats": [],
+            "entries": [],
+            "playlist_count": 0,
+        }
+
+    with fake_ydl(fake_ydl_class(extract, journal)):
+        for url in (
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/playlist?list=PLx",
+        ):
+            client.post("/get-info", headers=H, json={"url": url})
+    journal.append(
+        ytdlp._build_ydl_opts(
+            "youtube",
+            "https://youtu.be/x",
+            None,
+            lambda d: None,
+            {"cancelled": False, "deadline": time.time() + 60},
+            Path("C:/w"),
+        )
+    )
+    dirs = [str(o.get("cachedir", "")) for o in journal]
     check(
-        "yt-dlp trims its names to the folder's budget",
-        isinstance(trim, int) and 0 < trim < 200,
-        trim,
+        "a video, a playlist and a download were all seen",
+        len(journal) == 3,
+        len(journal),
+    )
+    check(
+        "each one caches under the exe's folder",
+        all(d.startswith(str(config.BASE_DIR)) for d in dirs),
+        dirs,
     )
 
 
@@ -1658,6 +1733,73 @@ def test_upload_limit():
         r.status_code == 413 and "5 GB" in message,
         f"{r.status_code} {message}",
     )
+
+    # Where an upload lands while it arrives. Werkzeug spooled any file over 500 KB into %TEMP%, then the
+    # route copied it: twice the disk for a 5 GB file, part of it on C:, and the project page's "never
+    # anywhere else" untrue. Looked at from inside the request, while the upload is still open.
+    scratch = Path(tempfile.mkdtemp(prefix="upload-spool-"))
+    temp, elsewhere = scratch / "temp_uploads", scratch / "TEMP"
+    temp.mkdir()
+    elsewhere.mkdir()
+    seen = {}
+
+    def probe(path):
+        seen["temp"] = sorted(p.name for p in temp.iterdir())
+        seen["elsewhere"] = sorted(p.name for p in elsewhere.iterdir())
+        return 10.0
+
+    saved_tempdir = tempfile.tempdir
+    tempfile.tempdir = str(elsewhere)
+    try:
+        with patched_on(cut_routes, TEMP_FOLDER=temp, _get_media_duration=probe):
+            big = b"z" * 600_000  # past Werkzeug's 500 KB in-memory threshold
+            # Encoded here, in memory: the test client spools a body over 500 KB into %TEMP% itself.
+            boundary, body = encode_multipart(
+                {"file": FileStorage(io.BytesIO(big), "\U0001f525" * 195 + ".mp4")}
+            )
+            r = client.post(
+                "/upload-for-cut",
+                headers=H,
+                data=body,
+                content_type=f"multipart/form-data; boundary={boundary}",
+            )
+            name = (r.get_json(silent=True) or {}).get("temp_name", "")
+            check("a 600 KB upload is accepted", r.status_code == 200, r.status_code)
+            check(
+                "nothing of it goes to %TEMP%",
+                seen.get("elsewhere") == [],
+                seen.get("elsewhere"),
+            )
+            check(
+                "it is on disk once, under its own name",
+                seen.get("temp") == [name],
+                seen.get("temp"),
+            )
+            landed = temp / name
+            check(
+                "its whole content",
+                landed.exists() and landed.stat().st_size == len(big),
+            )
+            check(
+                "an emoji name fits the limit there too",
+                len(str(landed).encode("utf-16-le")) // 2 <= 259,
+            )
+            for f in temp.iterdir():
+                f.unlink()
+            r = client.post(
+                "/upload-for-cut",
+                headers=H,
+                data={"file": (io.BytesIO(big), "notes.txt")},
+                content_type="multipart/form-data",
+            )
+            check(
+                "a refused upload leaves nothing behind",
+                r.status_code == 400 and list(temp.iterdir()) == [],
+                f"{r.status_code} {[p.name for p in temp.iterdir()]}",
+            )
+    finally:
+        tempfile.tempdir = saved_tempdir
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def test_download_input():
@@ -2116,6 +2258,7 @@ OFFLINE = [
     test_library_hardening,
     test_path_budget,
     test_upload_limit,
+    test_ytdlp_cache,
     test_download_input,
     test_cut_progress_rule,
     test_cut_stall_timeout,

@@ -48,6 +48,8 @@
        #6b7482 and #4e5661 measured 3.3:1 and 2.1:1 there. */
     --dim:         #858e9b;
     --dimmer:      #808b99;
+    /* The same text on --accent-wash over --panel, where --dim measured 3.9:1: 4.6:1. */
+    --dim-on-wash: #929ba8;
 
     --accent:      #e5893f;
     --accent-hi:   #f29b53;
@@ -449,6 +451,7 @@ body {
 .format-btn.selected { border-color: var(--accent); background: var(--accent-wash); }
 .format-label { font-weight: 600; }
 .format-detail { font-size: 11px; color: var(--dim); }
+.format-btn.selected .format-detail { color: var(--dim-on-wash); }
 
 /* ==================== CUT ==================== */
 
@@ -468,6 +471,8 @@ body {
 }
 .cut-dropzone-text { font-size: 13px; font-weight: 600; color: var(--text); }
 .cut-dropzone-sub { font-size: 11.5px; color: var(--dimmer); margin-top: 5px; line-height: 1.5; }
+.cut-dropzone:hover .cut-dropzone-sub,
+.cut-dropzone.dragover .cut-dropzone-sub { color: var(--dim-on-wash); }
 
 .cut-editor {
     padding: 24px;

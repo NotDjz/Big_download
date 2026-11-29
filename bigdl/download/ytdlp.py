@@ -20,6 +20,7 @@ from bigdl.config import (
     TIMEOUT_MSG,
     VIDEOS_FOLDER,
     WORK_FOLDER,
+    YTDLP_CACHE,
     log,
 )
 from bigdl.download.instagram import (
@@ -37,10 +38,11 @@ from bigdl.jobs import (
     _put_progress,
     download_progress,
 )
-from bigdl.library.rules import IMAGE_EXTS, VIDEO_EXTS, name_budget
+from bigdl.library.rules import IMAGE_EXTS, VIDEO_EXTS, name_budget, wlen
 
-# Room for what yt-dlp appends to a stem while it works: ".f137.webm.part" is 15.
-YTDLP_SUFFIX_ROOM = 20
+# Room for what yt-dlp appends to a stem while it works: a DASH or HLS fragment is
+# ".f137.mp4.part-Frag12345.part", 29 (FragmentFD names it <tmpfilename>-Frag<N>, then adds .part).
+YTDLP_SUFFIX_ROOM = 32
 
 
 def _get_output_folder(download_type):
@@ -110,22 +112,26 @@ def _build_ydl_opts(download_type, url, quality, progress_hook, entry, job_tmp):
     abort = _make_abort_hook(entry)
     ydl_opts = {
         "format": _get_format_string(download_type, quality),
-        "outtmpl": _get_output_template(download_type, url),
+        # Titles are not ours to shorten in advance: the template cuts them to fit Windows'
+        # path limit in the longer of the two folders, with room for the suffixes yt-dlp
+        # adds on the way (.f137.mp4.part-Frag12, .temp.mp4).
+        "outtmpl": _get_output_template(
+            download_type,
+            url,
+            name_budget(
+                max(wlen(str(_get_output_folder(download_type))), wlen(str(job_tmp))),
+                YTDLP_SUFFIX_ROOM,
+                0,
+            ),
+        ),
         # Intermediate files go into a directory belonging to this job
         # alone: no more tracking our own .part files, and no more guessing by
         # age which ones belong to some other download.
         "paths": {"home": str(_get_output_folder(download_type)), "temp": str(job_tmp)},
-        # Titles are not ours to shorten in advance: yt-dlp trims the name (stem only)
-        # so it fits Windows' path limit in the longer of the two folders, with room
-        # for the suffixes it adds on the way (.f137.webm.part, .temp.mp4).
-        "trim_file_name": name_budget(
-            max(len(str(_get_output_folder(download_type))), len(str(job_tmp))),
-            YTDLP_SUFFIX_ROOM,
-            0,
-        ),
         "quiet": True,
         "no_warnings": True,
         "no_color": True,
+        "cachedir": str(YTDLP_CACHE),
         # Always a single video here, including when _run_playlist_download
         # calls this function once per video with each one's own URL.
         # The type that makes this option load-bearing is 'mp3': start_download
@@ -325,7 +331,12 @@ def _flat_ydl_opts():
     clean_youtube_url() rewrites to `playlist?list=`). The option simply has no
     business here.
     """
-    return {"quiet": True, "no_warnings": True, "extract_flat": True}
+    return {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,
+        "cachedir": str(YTDLP_CACHE),
+    }
 
 
 def _run_playlist_download(q, url, quality, entry, job_tmp):

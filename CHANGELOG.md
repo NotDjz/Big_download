@@ -7,12 +7,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Changed
 - The Cut tab takes files up to 5 GB, up from 2 GB. An uploaded file waits in temp_uploads/ until it is cut or for
-  an hour, so a 5 GB file needs that much free disk space for a while.
+  an hour, so a 5 GB file needs that much free disk space for a while. It is now written there once, as it
+  arrives: it used to go through Windows' temp folder first and then be copied, which took twice the space.
 - FFmpeg 9.1 replaces 8.1.1, pinned and checked by SHA-256 like before.
 
 ### Fixed
 - A download or a cut whose name was very long could fail in the installed app, where the folder path already
-  takes 69 of Windows' 259 characters. Names the app writes are now shortened to fit the folder they go into.
+  takes 69 of Windows' 259 characters. Names the app writes are now shortened to fit the folder they go into,
+  including titles with a dot in them (Dr., ft., Vol.), names full of emoji, and downloads that arrive in
+  fragments.
+- yt-dlp kept its cache in your user profile (.cache\yt-dlp), outside the app's folder, although the project page
+  says the app writes nowhere else. The cache now lives in .cache/ beside the app. The old folder is left as it
+  is, since a separately installed yt-dlp may use it too.
 - Secondary text (file details, hints, the footer) was too faint to read comfortably; it now meets the WCAG AA
   contrast ratio. The active tab and status messages are tinted as a whole instead of carrying a stripe down one side.
 

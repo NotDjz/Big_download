@@ -12,6 +12,7 @@ ENV/
 downloads/
 temp_uploads/
 .work/
+.cache/
 
 # Cookies (sensitive)
 cookies.txt

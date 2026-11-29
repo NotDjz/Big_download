@@ -3,13 +3,16 @@
 app.py registers the guard and the headers on the Flask app; nothing here knows about downloads or cuts.
 """
 
+import contextlib
 import json
 import mimetypes
+import os
 import queue
+import tempfile
 import threading
 import time
 
-from flask import Response, jsonify, request
+from flask import Request, Response, jsonify, request
 
 from bigdl.config import (
     ALLOWED_FETCH_SITES,
@@ -37,6 +40,38 @@ for _ext, _mime in (
 
 def request_entity_too_large(e):
     return jsonify({"error": UPLOAD_TOO_LARGE_MSG}), 413
+
+
+class UploadRequest(Request):
+    """A request whose uploaded files can be written straight into the folder they are meant for.
+
+    Werkzeug's default spooled any file over 500 KB into %TEMP%, and the route then copied it: twice the disk
+    for a 5 GB file, part of it on the system drive, and a write outside the exe's folder the project page
+    says never happens. A route that takes files sets `spool_dir` before it reads request.files (the body is
+    parsed on that first read), then renames the file; close(), which Flask calls at the end of every request,
+    removes whatever was not renamed (a refused upload, a full disk). Without a spool_dir, Werkzeug's default.
+    """
+
+    spool_dir = None
+
+    def _get_file_stream(
+        self, total_content_length, content_type, filename=None, content_length=None
+    ):
+        if self.spool_dir is None:
+            return super()._get_file_stream(
+                total_content_length, content_type, filename, content_length
+            )
+        f = tempfile.NamedTemporaryFile(
+            dir=self.spool_dir, prefix=".upload-", delete=False
+        )
+        self.__dict__.setdefault("_spools", []).append(f.name)
+        return f
+
+    def close(self):
+        super().close()
+        for name in self.__dict__.get("_spools", ()):
+            with contextlib.suppress(OSError):
+                os.unlink(name)
 
 
 def _reject_foreign_origin():
