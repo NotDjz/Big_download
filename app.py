@@ -29,6 +29,7 @@ from bigdl.library.storage import (
     _sweep_work_folder,
 )
 from bigdl.web import (
+    UploadRequest,
     _reject_foreign_origin,
     _security_headers,
     request_entity_too_large,
@@ -40,6 +41,7 @@ app = Flask(
     static_folder=str(BUNDLE_DIR / "static"),
 )
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_SIZE
+app.request_class = UploadRequest
 
 # The HTTP edge lives in bigdl/web.py; registered here, on the one Flask app.
 app.errorhandler(413)(request_entity_too_large)

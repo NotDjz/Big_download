@@ -107,6 +107,9 @@ PHOTOS_FOLDER = DOWNLOAD_FOLDER / "Photos"
 # On the same volume as the output folders so that yt-dlp's final move stays a
 # rename rather than a copy.
 WORK_FOLDER = BASE_DIR / ".work"
+# yt-dlp's cache (YouTube's signature code, SoundCloud's client id). Its default is
+# %USERPROFILE%\.cache\yt-dlp, outside the folder the project page says the app keeps to.
+YTDLP_CACHE = BASE_DIR / ".cache"
 
 VIDEOS_FOLDER.mkdir(exist_ok=True)
 MUSIC_FOLDER.mkdir(exist_ok=True)

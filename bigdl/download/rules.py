@@ -119,8 +119,13 @@ def _get_format_string(download_type, quality=None):
         return "bestvideo+bestaudio/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best"
 
 
-def _get_output_template(download_type, url):
-    """The output name template, deliberately *relative*.
+def _get_output_template(download_type, url, title_bytes):
+    """The output name template, deliberately *relative*, with the title cut to `title_bytes` of UTF-8.
+
+    Cut in the template, by yt-dlp's B conversion: its trim_file_name keeps everything after the
+    second-to-last dot, so "Dr. <300 characters>.mp4" was not shortened at all. And in bytes because a
+    character never takes more UTF-16 units, Windows' measure, than UTF-8 bytes: an emoji is 2 of the
+    first and 4 of the second, so a byte budget fits whatever the title is written in.
 
     Relative and not absolute: yt-dlp silently ignores the 'paths' option when
     outtmpl is an absolute path (measured, with an absolute outtmpl the temp
@@ -129,7 +134,7 @@ def _get_output_template(download_type, url):
     """
     if download_type == "social":
         return f"{detect_platform(url)}_%(id)s.%(ext)s"
-    return "%(title)s.%(ext)s"
+    return f"%(title).{title_bytes}B.%(ext)s"
 
 
 def _shortcode_to_media_id(shortcode):
