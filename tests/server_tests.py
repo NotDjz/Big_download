@@ -250,8 +250,14 @@ def test_claim_instance():
         third.close()
         third = None
 
-        (folder / ".instance").write_text("not a port")
+        # A port left by the last run is not where the new winner serves: until it publishes, say nothing.
+        (folder / ".instance").write_text("61234")
         holder, _ = web.claim_instance(folder)
+        _, seen = web.claim_instance(folder)
+        check("a stale port is not handed out", seen is None, seen)
+        holder.seek(0)
+        holder.write(b"not a port")
+        holder.flush()
         _, seen = web.claim_instance(folder)
         check("an unreadable port is None, not a guess", seen is None, seen)
         holder.close()

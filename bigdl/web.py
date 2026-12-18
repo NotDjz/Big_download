@@ -114,6 +114,9 @@ def claim_instance(folder):
     f.seek(_LOCK_OFFSET)
     try:
         msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        # The last run's port is not where this one will serve: a launch in between must not be sent there.
+        f.seek(0)
+        f.truncate()
         return f, None
     except OSError:
         f.seek(0)

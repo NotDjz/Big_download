@@ -50,10 +50,17 @@ def main():
     sys.path.insert(0, str(ROOT))
     import app  # noqa: E402  (the server is the subject of the test)
     from bigdl import config  # noqa: E402  (port, flags and folders live there, not on app)
-    from bigdl.web import pick_port  # noqa: E402  (the app's own choice of port)
+    from bigdl.web import claim_instance, pick_port  # noqa: E402  (the app's own startup)
 
-    # The port the app itself would pick: 5555, or a free one when 5555 is reserved or taken. Never one a
-    # running BIG DL holds, so the suite always tests this process, not another one that answers the wait.
+    # Claimed like the app does: a BIG DL already open on this folder would share temp_uploads/, which the
+    # runner empties on the way out, and keep its own claimed output names. Held until the process ends.
+    instance, _ = claim_instance(config.BASE_DIR)
+    if instance is None:
+        print(
+            "FAILED: BIG DL is open on this folder. Close it before running the test."
+        )
+        return 2
+    # The port the app itself would pick: 5555, or a free one when 5555 is reserved or taken.
     port = pick_port(config.PORT)
     app.app.config["SERVER_PORT"] = port
     # A forgotten Chrome would answer the CDP wait instead of the one launched here.
@@ -98,7 +105,7 @@ def main():
         env = {
             **os.environ,
             "CDP_PORT": str(CDP_PORT),
-            "APP_URL": f"http://localhost:{port}",
+            "APP_URL": f"http://127.0.0.1:{port}",
         }
         try:
             return subprocess.call(
@@ -120,8 +127,8 @@ def main():
         # The test uploads a video to cut it, and a cancelled cut deliberately
         # keeps its source: without this cleanup, every run leaves several
         # hundred MB in temp_uploads/ until the hourly sweep. No risk to work in
-        # progress: this function refuses to start when the application's port
-        # is already taken.
+        # progress: this function refuses to start while BIG DL is open on this
+        # folder (claim_instance).
         for leftover in config.TEMP_FOLDER.glob("*"):
             if leftover.is_file():
                 try:

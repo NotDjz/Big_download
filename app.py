@@ -101,7 +101,7 @@ if __name__ == "__main__":
         instance, running_port = claim_instance(BASE_DIR)
         if instance is None:  # another Big Downloader serves this folder: show its page
             page = (
-                {"url": f"http://localhost:{running_port}"}
+                {"url": f"http://127.0.0.1:{running_port}"}
                 if running_port
                 else {"url": None, "html": ALREADY_OPEN}
             )
@@ -116,7 +116,8 @@ if __name__ == "__main__":
             server = make_server("127.0.0.1", port, app, threaded=True)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             publish_port(instance, port)
-            page = {"url": f"http://localhost:{port}"}
+            # 127.0.0.1, not localhost: that may resolve to ::1, where another program can listen.
+            page = {"url": f"http://127.0.0.1:{port}"}
     except (OSError, SystemExit):
         pass
 
