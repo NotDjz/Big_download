@@ -3,6 +3,14 @@
 Each version's section is its release notes: the release workflow publishes it as-is.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- On some PCs the app opened on "localhost refused to connect" after a long wait. Windows can reserve port 5555
+  for Hyper-V, WSL or Docker (the reserved ranges change on every restart), and the app then could not start its
+  local server. It now uses another free port in that case, opens as soon as its server is ready, and says so
+  plainly if the server cannot start at all.
+
 ## [2.3.5] - 2026-11-29
 
 ### Fixed

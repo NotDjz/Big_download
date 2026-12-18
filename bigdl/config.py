@@ -38,9 +38,17 @@ EXPLORER = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.e
 # 127.0.0.1 would otherwise become same-origin and could list, exfiltrate and
 # delete the downloads); checking Origin blocks multipart POSTs and the
 # side-effecting GETs a third-party page could fire.
+# The port the app prefers. It serves on another when Windows has reserved this one (web.pick_port), so the
+# guard checks the port actually served, recorded as app.config["SERVER_PORT"].
 PORT = 5555
-ALLOWED_HOSTS = frozenset(f"{h}:{PORT}" for h in ("127.0.0.1", "localhost"))
-ALLOWED_ORIGINS = frozenset(f"http://{h}" for h in ALLOWED_HOSTS)
+
+
+def allowed_hosts(port):
+    return frozenset(f"{h}:{port}" for h in ("127.0.0.1", "localhost"))
+
+
+def allowed_origins(port):
+    return frozenset(f"http://{h}" for h in allowed_hosts(port))
 
 
 # 'none' is a top-level navigation: it is what the pywebview window sends when
