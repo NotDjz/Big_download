@@ -50,24 +50,28 @@ def main():
     sys.path.insert(0, str(ROOT))
     import app  # noqa: E402  (the server is the subject of the test)
     from bigdl import config  # noqa: E402  (port, flags and folders live there, not on app)
+    from bigdl.web import pick_port  # noqa: E402  (the app's own choice of port)
 
     # Without these guards, a BIG DL already running or a forgotten Chrome
     # would answer the wait, and the suite would test a different process than
     # it believes, reporting all green for code that was never loaded.
-    if _busy(config.PORT):
+    # The port the app itself would pick: 5555, or a free one where Windows reserved 5555.
+    port = pick_port(config.PORT)
+    if port is None:
         print(
             f"FAILED: port {config.PORT} is already taken. Close BIG DL before running the test."
         )
         return 2
+    app.app.config["SERVER_PORT"] = port
     if _busy(CDP_PORT):
         print(f"FAILED: port {CDP_PORT} is already taken (a forgotten Chrome?).")
         return 2
 
     threading.Thread(
-        target=lambda: app.app.run(host="127.0.0.1", port=config.PORT, threaded=True),
+        target=lambda: app.app.run(host="127.0.0.1", port=port, threaded=True),
         daemon=True,
     ).start()
-    if not _wait(config.PORT):
+    if not _wait(port):
         print("FAILED: the Flask server did not start")
         return 2
 
@@ -100,7 +104,7 @@ def main():
         env = {
             **os.environ,
             "CDP_PORT": str(CDP_PORT),
-            "APP_URL": f"http://localhost:{config.PORT}",
+            "APP_URL": f"http://localhost:{port}",
         }
         try:
             return subprocess.call(

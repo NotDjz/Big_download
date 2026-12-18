@@ -4,24 +4,27 @@ app.py registers the guard and the headers on the Flask app; nothing here knows 
 """
 
 import contextlib
+import errno
 import json
 import mimetypes
 import os
 import queue
+import socket
 import tempfile
 import threading
 import time
 
-from flask import Request, Response, jsonify, request
+from flask import Request, Response, current_app, jsonify, request
 
 from bigdl.config import (
     ALLOWED_FETCH_SITES,
-    ALLOWED_HOSTS,
-    ALLOWED_ORIGINS,
     MAX_DOWNLOADS_PER_MINUTE,
+    PORT,
     SSE_GRACE,
     TIMEOUT_MSG,
     UPLOAD_TOO_LARGE_MSG,
+    allowed_hosts,
+    allowed_origins,
 )
 from bigdl.jobs import TERMINAL_STATUSES
 
@@ -74,12 +77,38 @@ class UploadRequest(Request):
                 os.unlink(name)
 
 
+def pick_port(preferred):
+    """The port to serve on: `preferred`, or a free one when Windows reserved it; None when something listens there.
+
+    Hyper-V, WSL and Docker reserve TCP ranges that change on every boot (5516-5615 covered 5555): bind raises
+    WinError 10013, and werkzeug's sys.exit() ended the server thread in silence. Address in use means another
+    Big Downloader already serves there: the window attaches to it rather than starting a second server.
+    shortcut: probe-then-rebind leaves a sub-millisecond window on loopback; pass werkzeug the bound socket (fd=) if it ever bites.
+    """
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", preferred))
+        return preferred
+    except PermissionError:
+        s.close()
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            return None
+        raise
+    finally:
+        s.close()
+
+
 def _reject_foreign_origin():
-    if request.host not in ALLOWED_HOSTS:
+    port = current_app.config.get("SERVER_PORT", PORT)
+    if request.host not in allowed_hosts(port):
         return jsonify({"error": "Host not allowed"}), 403
     origin = request.headers.get("Origin")
     if origin is not None:
-        if origin not in ALLOWED_ORIGINS:
+        if origin not in allowed_origins(port):
             return jsonify({"error": "Origin not allowed"}), 403
         return None
     # With no Origin there is nothing to conclude from: browsers omit it on a

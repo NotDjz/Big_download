@@ -28,6 +28,7 @@ import os
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -181,6 +182,80 @@ def test_origin_guard():
         r.status_code == 403,
         "-> %s" % r.status_code,
     )
+
+
+def test_pick_port():
+    section("Port: 5555 when free, another when Windows reserved it, none when taken")
+    # Windows' dynamic reservations (Hyper-V, WSL) can cover 5555: bind raised WinError 10013, werkzeug
+    # sys.exit()ed its thread, and the window opened on "localhost refused to connect".
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    free = probe.getsockname()[1]
+    probe.close()
+    check("a free port is kept", web.pick_port(free) == free, web.pick_port(free))
+
+    held = socket.socket()
+    held.bind(("127.0.0.1", 0))
+    held.listen()
+    try:
+        taken = held.getsockname()[1]
+        check(
+            "a port another program listens on: none (attach to it)",
+            web.pick_port(taken) is None,
+            web.pick_port(taken),
+        )
+    finally:
+        held.close()
+
+    real_socket = socket.socket
+
+    class Reserved(real_socket):
+        def bind(self, address):
+            if address[1] == free:  # what bind does inside an excluded range
+                raise PermissionError(13, "forbidden", None, 10013)
+            return super().bind(address)
+
+    with patched_on(web.socket, socket=Reserved):
+        got = web.pick_port(free)
+    check("a reserved port: another one", got not in (None, free), got)
+    if isinstance(got, int):
+        s = socket.socket()
+        try:
+            s.bind(("127.0.0.1", got))
+            usable = True
+        except OSError:
+            usable = False
+        finally:
+            s.close()
+        check("which can really be bound", usable, got)
+
+
+def test_guard_follows_port():
+    section("Origin guard: the port actually served, not the preferred one")
+    other = app.PORT + 40000
+    app.app.config["SERVER_PORT"] = other
+    try:
+        for name, headers, expected in (
+            ("Host on the served port", {"Host": f"127.0.0.1:{other}"}, 200),
+            (
+                "Origin on the served port",
+                {"Host": f"localhost:{other}", "Origin": f"http://localhost:{other}"},
+                200,
+            ),
+            ("Host on 5555, not served", {"Host": f"127.0.0.1:{app.PORT}"}, 403),
+            (
+                "Origin on 5555, not served",
+                {
+                    "Host": f"127.0.0.1:{other}",
+                    "Origin": f"http://localhost:{app.PORT}",
+                },
+                403,
+            ),
+        ):
+            r = client.get("/list-downloads", headers=headers)
+            check(name, r.status_code == expected, r.status_code)
+    finally:
+        app.app.config.pop("SERVER_PORT", None)
 
 
 def test_sec_fetch_site():
@@ -2271,6 +2346,8 @@ def test_landing_page():
 
 OFFLINE = [
     test_origin_guard,
+    test_pick_port,
+    test_guard_follows_port,
     test_sec_fetch_site,
     test_sanitize,
     test_baseline_behaviour,

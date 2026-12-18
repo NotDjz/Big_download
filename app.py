@@ -5,10 +5,10 @@ that tests/server_tests.py checks for the Dependency Rule.
 """
 
 import threading
-import time
 
 import webview
 from flask import Flask, jsonify, render_template
+from werkzeug.serving import make_server
 
 from bigdl.config import (
     BUNDLE_DIR,
@@ -32,6 +32,7 @@ from bigdl.web import (
     UploadRequest,
     _reject_foreign_origin,
     _security_headers,
+    pick_port,
     request_entity_too_large,
 )
 
@@ -80,31 +81,33 @@ def index():
     return render_template("index.html")
 
 
+START_FAILED = (
+    "<body style='font:15px system-ui;background:#15191f;color:#dde2e9;padding:48px'>"
+    "<h2>Big Downloader could not start</h2><p>Its local server did not open. Restart the app; if this keeps"
+    " happening, restart Windows.</p></body>"
+)
+
 if __name__ == "__main__":
     _migrate_legacy_folders()
     _sweep_work_folder()
     _sweep_stale_partials()
 
-    flask_thread = threading.Thread(
-        target=lambda: app.run(debug=False, host="127.0.0.1", port=PORT, threaded=True),
-        daemon=True,
-    )
-    flask_thread.start()
-
-    import socket
-
-    for _ in range(50):
-        try:
-            with socket.create_connection(("127.0.0.1", PORT), timeout=0.2):
-                break
-        except OSError:
-            time.sleep(0.1)
+    page = {"url": None, "html": START_FAILED}
+    try:
+        port = pick_port(PORT)
+        if port is None:  # another Big Downloader already serves there: show it
+            page = {"url": f"http://localhost:{PORT}"}
+        else:
+            app.config["SERVER_PORT"] = port
+            # Listening once it returns: no wait loop. werkzeug sys.exit()s on a bind error, which a thread
+            # swallowed in silence; here it shows START_FAILED instead.
+            server = make_server("127.0.0.1", port, app, threaded=True)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            page = {"url": f"http://localhost:{port}"}
+    except (OSError, SystemExit):
+        pass
 
     webview.create_window(
-        "Big Downloader",
-        f"http://localhost:{PORT}",
-        width=1100,
-        height=800,
-        min_size=(800, 600),
+        "Big Downloader", **page, width=1100, height=800, min_size=(800, 600)
     )
     webview.start()
