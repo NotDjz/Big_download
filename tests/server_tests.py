@@ -199,10 +199,12 @@ def test_pick_port():
     held.listen()
     try:
         taken = held.getsockname()[1]
+        # Busy says nothing about who holds it: another program's page used to open under our title.
+        other = web.pick_port(taken)
         check(
-            "a port another program listens on: none (attach to it)",
-            web.pick_port(taken) is None,
-            web.pick_port(taken),
+            "a port another program listens on: another one",
+            isinstance(other, int) and other != taken,
+            other,
         )
     finally:
         held.close()
@@ -228,6 +230,36 @@ def test_pick_port():
         finally:
             s.close()
         check("which can really be bound", usable, got)
+
+
+def test_claim_instance():
+    section("One Big Downloader per folder, decided by a lock, not by the port")
+    folder = Path(tempfile.mkdtemp(prefix="instance-"))
+    first = second = third = None
+    try:
+        first, seen = web.claim_instance(folder)
+        check("the first claim wins", first is not None and seen is None, seen)
+        web.publish_port(first, 6769)
+        second, seen = web.claim_instance(folder)
+        check("a second one is refused", second is None, second)
+        check("and finds where the first one serves", seen == 6769, seen)
+        first.close()
+        first = None
+        third, seen = web.claim_instance(folder)
+        check("once the first is gone, a claim wins again", third is not None, seen)
+        third.close()
+        third = None
+
+        (folder / ".instance").write_text("not a port")
+        holder, _ = web.claim_instance(folder)
+        _, seen = web.claim_instance(folder)
+        check("an unreadable port is None, not a guess", seen is None, seen)
+        holder.close()
+    finally:
+        for h in (first, second, third):
+            if h is not None:
+                h.close()
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_guard_follows_port():
@@ -2347,6 +2379,7 @@ def test_landing_page():
 OFFLINE = [
     test_origin_guard,
     test_pick_port,
+    test_claim_instance,
     test_guard_follows_port,
     test_sec_fetch_site,
     test_sanitize,

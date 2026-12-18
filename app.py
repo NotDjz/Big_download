@@ -11,6 +11,7 @@ from flask import Flask, jsonify, render_template
 from werkzeug.serving import make_server
 
 from bigdl.config import (
+    BASE_DIR,
     BUNDLE_DIR,
     MAX_UPLOAD_SIZE,
     PORT,
@@ -32,7 +33,9 @@ from bigdl.web import (
     UploadRequest,
     _reject_foreign_origin,
     _security_headers,
+    claim_instance,
     pick_port,
+    publish_port,
     request_entity_too_large,
 )
 
@@ -86,23 +89,33 @@ START_FAILED = (
     "<h2>Big Downloader could not start</h2><p>Its local server did not open. Restart the app; if this keeps"
     " happening, restart Windows.</p></body>"
 )
+ALREADY_OPEN = (
+    "<body style='font:15px system-ui;background:#15191f;color:#dde2e9;padding:48px'>"
+    "<h2>Big Downloader is already open</h2><p>Use the window that is already running.</p></body>"
+)
 
 if __name__ == "__main__":
-    _migrate_legacy_folders()
-    _sweep_work_folder()
-    _sweep_stale_partials()
-
     page = {"url": None, "html": START_FAILED}
     try:
-        port = pick_port(PORT)
-        if port is None:  # another Big Downloader already serves there: show it
-            page = {"url": f"http://localhost:{PORT}"}
+        # Held until the process ends: it is what tells a second launch that this one serves BASE_DIR.
+        instance, running_port = claim_instance(BASE_DIR)
+        if instance is None:  # another Big Downloader serves this folder: show its page
+            page = (
+                {"url": f"http://localhost:{running_port}"}
+                if running_port
+                else {"url": None, "html": ALREADY_OPEN}
+            )
         else:
+            _migrate_legacy_folders()
+            _sweep_work_folder()
+            _sweep_stale_partials()
+            port = pick_port(PORT)
             app.config["SERVER_PORT"] = port
             # Listening once it returns: no wait loop. werkzeug sys.exit()s on a bind error, which a thread
             # swallowed in silence; here it shows START_FAILED instead.
             server = make_server("127.0.0.1", port, app, threaded=True)
             threading.Thread(target=server.serve_forever, daemon=True).start()
+            publish_port(instance, port)
             page = {"url": f"http://localhost:{port}"}
     except (OSError, SystemExit):
         pass

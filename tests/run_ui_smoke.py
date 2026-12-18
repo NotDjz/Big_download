@@ -52,17 +52,11 @@ def main():
     from bigdl import config  # noqa: E402  (port, flags and folders live there, not on app)
     from bigdl.web import pick_port  # noqa: E402  (the app's own choice of port)
 
-    # Without these guards, a BIG DL already running or a forgotten Chrome
-    # would answer the wait, and the suite would test a different process than
-    # it believes, reporting all green for code that was never loaded.
-    # The port the app itself would pick: 5555, or a free one where Windows reserved 5555.
+    # The port the app itself would pick: 5555, or a free one when 5555 is reserved or taken. Never one a
+    # running BIG DL holds, so the suite always tests this process, not another one that answers the wait.
     port = pick_port(config.PORT)
-    if port is None:
-        print(
-            f"FAILED: port {config.PORT} is already taken. Close BIG DL before running the test."
-        )
-        return 2
     app.app.config["SERVER_PORT"] = port
+    # A forgotten Chrome would answer the CDP wait instead of the one launched here.
     if _busy(CDP_PORT):
         print(f"FAILED: port {CDP_PORT} is already taken (a forgotten Chrome?).")
         return 2
