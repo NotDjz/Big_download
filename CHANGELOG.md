@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [2.3.6] - 2026-12-18
 
+### Changed
+- yt-dlp 2026.12.12 replaces 2026.11.23: it is frozen into the exe and can never update itself, so platforms that
+  changed since are followed only by a new release.
+
 ### Fixed
 - On some PCs the app opened on "localhost refused to connect" after a long wait. Windows can reserve port 5555
   for Hyper-V, WSL or Docker (the reserved ranges change on every restart), and the app then could not start its
