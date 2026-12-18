@@ -28,6 +28,7 @@ import os
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -181,6 +182,118 @@ def test_origin_guard():
         r.status_code == 403,
         "-> %s" % r.status_code,
     )
+
+
+def test_pick_port():
+    section("Port: 5555 when free, another when Windows reserved it, none when taken")
+    # Windows' dynamic reservations (Hyper-V, WSL) can cover 5555: bind raised WinError 10013, werkzeug
+    # sys.exit()ed its thread, and the window opened on "localhost refused to connect".
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    free = probe.getsockname()[1]
+    probe.close()
+    check("a free port is kept", web.pick_port(free) == free, web.pick_port(free))
+
+    held = socket.socket()
+    held.bind(("127.0.0.1", 0))
+    held.listen()
+    try:
+        taken = held.getsockname()[1]
+        # Busy says nothing about who holds it: another program's page used to open under our title.
+        other = web.pick_port(taken)
+        check(
+            "a port another program listens on: another one",
+            isinstance(other, int) and other != taken,
+            other,
+        )
+    finally:
+        held.close()
+
+    real_socket = socket.socket
+
+    class Reserved(real_socket):
+        def bind(self, address):
+            if address[1] == free:  # what bind does inside an excluded range
+                raise PermissionError(13, "forbidden", None, 10013)
+            return super().bind(address)
+
+    with patched_on(web.socket, socket=Reserved):
+        got = web.pick_port(free)
+    check("a reserved port: another one", got not in (None, free), got)
+    if isinstance(got, int):
+        s = socket.socket()
+        try:
+            s.bind(("127.0.0.1", got))
+            usable = True
+        except OSError:
+            usable = False
+        finally:
+            s.close()
+        check("which can really be bound", usable, got)
+
+
+def test_claim_instance():
+    section("One Big Downloader per folder, decided by a lock, not by the port")
+    folder = Path(tempfile.mkdtemp(prefix="instance-"))
+    first = second = third = None
+    try:
+        first, seen = web.claim_instance(folder)
+        check("the first claim wins", first is not None and seen is None, seen)
+        web.publish_port(first, 6769)
+        second, seen = web.claim_instance(folder)
+        check("a second one is refused", second is None, second)
+        check("and finds where the first one serves", seen == 6769, seen)
+        first.close()
+        first = None
+        third, seen = web.claim_instance(folder)
+        check("once the first is gone, a claim wins again", third is not None, seen)
+        third.close()
+        third = None
+
+        # A port left by the last run is not where the new winner serves: until it publishes, say nothing.
+        (folder / ".instance").write_text("61234")
+        holder, _ = web.claim_instance(folder)
+        _, seen = web.claim_instance(folder)
+        check("a stale port is not handed out", seen is None, seen)
+        holder.seek(0)
+        holder.write(b"not a port")
+        holder.flush()
+        _, seen = web.claim_instance(folder)
+        check("an unreadable port is None, not a guess", seen is None, seen)
+        holder.close()
+    finally:
+        for h in (first, second, third):
+            if h is not None:
+                h.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_guard_follows_port():
+    section("Origin guard: the port actually served, not the preferred one")
+    other = app.PORT + 40000
+    app.app.config["SERVER_PORT"] = other
+    try:
+        for name, headers, expected in (
+            ("Host on the served port", {"Host": f"127.0.0.1:{other}"}, 200),
+            (
+                "Origin on the served port",
+                {"Host": f"localhost:{other}", "Origin": f"http://localhost:{other}"},
+                200,
+            ),
+            ("Host on 5555, not served", {"Host": f"127.0.0.1:{app.PORT}"}, 403),
+            (
+                "Origin on 5555, not served",
+                {
+                    "Host": f"127.0.0.1:{other}",
+                    "Origin": f"http://localhost:{app.PORT}",
+                },
+                403,
+            ),
+        ):
+            r = client.get("/list-downloads", headers=headers)
+            check(name, r.status_code == expected, r.status_code)
+    finally:
+        app.app.config.pop("SERVER_PORT", None)
 
 
 def test_sec_fetch_site():
@@ -2271,6 +2384,9 @@ def test_landing_page():
 
 OFFLINE = [
     test_origin_guard,
+    test_pick_port,
+    test_claim_instance,
+    test_guard_follows_port,
     test_sec_fetch_site,
     test_sanitize,
     test_baseline_behaviour,
